@@ -9,10 +9,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.util.UUID;
 
 /**
@@ -24,49 +24,31 @@ public class UpdateCustomizationCommandHandler {
 
     private static final Logger log = LoggerFactory.getLogger(UpdateCustomizationCommandHandler.class);
 
-    private final TenantRepository tenantRepository;
     private final CloudinaryService cloudinaryService;
+    private final TenantCustomizationPersistenceService persistenceService;
 
-    public UpdateCustomizationCommandHandler(TenantRepository tenantRepository,
-                                             CloudinaryService cloudinaryService) {
-        this.tenantRepository = tenantRepository;
+    public UpdateCustomizationCommandHandler(CloudinaryService cloudinaryService,
+                                             TenantCustomizationPersistenceService persistenceService) {
         this.cloudinaryService = cloudinaryService;
+        this.persistenceService = persistenceService;
     }
 
-    @Transactional
     public TenantCustomizationDto handle(UUID tenantId,
                                          UpdateCustomizationRequest request,
                                          MultipartFile bannerFile) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
-
-        // Apply text fields only when they are explicitly provided
-        if (request.welcomeMessage() != null) tenant.setWelcomeMessage(request.welcomeMessage());
-        if (request.primaryColor() != null)   tenant.setPrimaryColor(request.primaryColor());
-        if (request.secondaryColor() != null) tenant.setSecondaryColor(request.secondaryColor());
-
-        // Banner image: uploaded file takes priority over URL string
+        String bannerUrl = null;
         if (bannerFile != null && !bannerFile.isEmpty()) {
             try {
-                String url = cloudinaryService.uploadFile(bannerFile);
-                tenant.setBannerImageUrl(url);
-            } catch (Exception ex) {
+                bannerUrl = cloudinaryService.uploadFile(bannerFile);
+            } catch (ResponseStatusException ex) {
+                throw ex;
+            } catch (IOException ex) {
                 log.error("Cloudinary upload failed for tenant {}", tenantId, ex);
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "Failed to upload banner image");
             }
-        } else if (request.bannerImageUrl() != null) {
-            tenant.setBannerImageUrl(request.bannerImageUrl());
         }
 
-        tenantRepository.save(tenant);
-
-        return new TenantCustomizationDto(
-                tenant.getWelcomeMessage(),
-                tenant.getPrimaryColor(),
-                tenant.getSecondaryColor(),
-                tenant.getBannerImageUrl(),
-                tenant.getLogoUrl()
-        );
+        return persistenceService.update(tenantId, request, bannerUrl);
     }
 }
