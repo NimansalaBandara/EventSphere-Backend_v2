@@ -102,15 +102,15 @@ public class TeamCommandService {
         String url = supabaseUrl + "/auth/v1/invite";
         try {
             HttpClient client = HttpClient.newHttpClient();
-            String jsonBody = String.format(
-                    "{\"email\":\"%s\",\"data\":{\"tenant_id\":\"%s\"}}",
-                    email, tenantId
-            );
+            // Built with Jackson so user input cannot break out of the JSON body.
+            com.fasterxml.jackson.databind.node.ObjectNode payload = objectMapper.createObjectNode();
+            payload.put("email", email);
+            payload.putObject("data").put("tenant_id", String.valueOf(tenantId));
+            String jsonBody = objectMapper.writeValueAsString(payload);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + supabaseServiceKey)
                     .header("apikey", supabaseServiceKey)
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                     .build();
@@ -118,7 +118,7 @@ public class TeamCommandService {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() >= 400) {
-                log.error("Supabase user invitation failed for {}: {}", email, response.body());
+                log.error("Supabase user invitation failed with HTTP {}", response.statusCode());
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send Supabase invitation");
             }
 

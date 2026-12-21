@@ -13,7 +13,10 @@ permissions:
   pull-requests: read
 
 env:
-  SONAR_PROJECT_KEY: IsuriUpadya_EventSphere-Backend_v2
+  # Project and organization can be overridden per fork with GitHub repository variables
+  # (Settings > Secrets and variables > Actions > Variables). Defaults keep the group project.
+  SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || 'IsuriUpadya_EventSphere-Backend_v2' }}
+  SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION || 'isuriupadya' }}
 
 jobs:
   sonar:
@@ -48,6 +51,7 @@ jobs:
           mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
           -Dsonar.host.url="$SONAR_HOST_URL"
           -Dsonar.projectKey="$SONAR_PROJECT_KEY"
+          -Dsonar.organization="$SONAR_ORGANIZATION"
           -Dsonar.qualitygate.wait=true
           -Dsonar.qualitygate.timeout=300
 

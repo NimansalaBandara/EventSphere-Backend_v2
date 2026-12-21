@@ -109,15 +109,19 @@ public class OnboardTenantCommandHandler {
         String url = supabaseUrl + "/auth/v1/invite";
         try {
             HttpClient client = HttpClient.newHttpClient();
-            String jsonBody = String.format(
-                    "{\"email\":\"%s\",\"data\":{\"tenant_id\":\"%s\",\"role\":\"TENANT_ADMIN\",\"full_name\":\"%s\",\"designation\":\"%s\"}}",
-                    command.adminEmail(), tenant.getId(), command.adminFullName(), command.adminDesignation()
-            );
+            // Built with Jackson so user input cannot break out of the JSON body.
+            com.fasterxml.jackson.databind.node.ObjectNode payload = objectMapper.createObjectNode();
+            payload.put("email", command.adminEmail());
+            com.fasterxml.jackson.databind.node.ObjectNode data = payload.putObject("data");
+            data.put("tenant_id", String.valueOf(tenant.getId()));
+            data.put("role", "TENANT_ADMIN");
+            data.put("full_name", command.adminFullName());
+            data.put("designation", command.adminDesignation());
+            String jsonBody = objectMapper.writeValueAsString(payload);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + supabaseServiceKey)
                     .header("apikey", supabaseServiceKey)
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                     .build();
@@ -125,7 +129,7 @@ public class OnboardTenantCommandHandler {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() >= 400) {
-                log.error("Supabase user invitation failed for {}: {}", command.adminEmail(), response.body());
+                log.error("Supabase user invitation failed with HTTP {}", response.statusCode());
                 // Depending on requirements, we can throw an exception to rollback the Tenant creation,
                 // or just log it. We throw an exception to ensure consistency.
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send Supabase invitation");

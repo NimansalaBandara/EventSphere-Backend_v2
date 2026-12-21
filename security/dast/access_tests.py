@@ -26,7 +26,7 @@ import psycopg
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mock_issuer import mint  # noqa: E402
+from mock_issuer import mint, mint_custom  # noqa: E402
 
 BASE = os.environ.get("TARGET", "http://localhost:8080")
 DB = os.environ.get("DAST_DB_DSN", "host=localhost port=5432 dbname=eventsphere_db user=postgres password=postgres")
@@ -270,12 +270,55 @@ def run(s):
            DENY_OR_HIDE)
 
 
+# ─── 2b. Policy 2.2 token tests (group f, Member 2 - Geethanga S.P.J., RSK-02) ──
+def run_token_tests(s):
+    """Altered, expired, wrong-audience, wrong-issuer, HS256 and alg:none tokens must all get 401,
+    and the 401 must not reveal why the token was refused (Policy 2.2 statements 5 and 7)."""
+    a = s["attendee"]
+    me = "/api/identity/users/me"
+
+    def with_token(tok):
+        return requests.get(BASE + me, headers={"Authorization": f"Bearer {tok}"}, timeout=30)
+
+    record("C-3", "-", "-", "Attendee reads own profile with a valid token", a.label,
+           f"GET {me}", call(a, "GET", me), None, kind="CONTROL")
+
+    # f1: payload altered after signing (sub swapped to another user, original signature kept)
+    head, _, sig = a.token.split(".")
+    other = mint_custom(s["orgA"].id, s["orgA"].email).split(".")[1]
+    cases = [
+        ("T-f1", "Token payload altered after signing (sub swapped)", f"{head}.{other}.{sig}"),
+        ("T-f2", "Expired token (exp 5 minutes ago, beyond 60 s skew)",
+         mint_custom(a.id, a.email, {"iat": int(time.time()) - 3600, "exp": int(time.time()) - 300})),
+        ("T-f3", "Wrong audience (aud=anon)", mint_custom(a.id, a.email, {"aud": "anon"})),
+        ("T-f4", "No audience claim", mint_custom(a.id, a.email, remove=("aud",))),
+        ("T-f5", "Foreign issuer", mint_custom(a.id, a.email, {"iss": "https://evil.example/auth/v1"})),
+        ("T-f6", "HS256 token signed with a guessed secret (algorithm confusion)",
+         mint_custom(a.id, a.email, algorithm="HS256", key="super-secret-jwt-token-with-at-least-32-characters")),
+        ("T-f7", "Unsigned token (alg: none)", mint_custom(a.id, a.email, algorithm="none")),
+    ]
+    leaked = []
+    for tid, desc, tok in cases:
+        r = with_token(tok)
+        record(tid, "f", "P2.2 s5", desc, "attacker with " + a.label + "'s identity", f"GET {me}", r, {401})
+        detail = (r.headers.get("WWW-Authenticate", "") + " " + r.text).lower()
+        if any(word in detail for word in ("expired", "error_description", "invalid_token", "audience", "issuer")):
+            leaked.append(tid)
+
+    results.append({"id": "T-f8", "policy_test": "f", "stmt": "P2.2 s7",
+                    "description": "401 responses reveal no token details (WWW-Authenticate and body)",
+                    "actor": "attacker", "request": f"GET {me} (T-f1..T-f7)", "status": 401,
+                    "expected": "generic 401", "verdict": "FAIL" if leaked else "PASS",
+                    "note": ("details leaked in " + ", ".join(leaked)) if leaked else "only 'Bearer' and a fixed body"})
+    log(f"[{'FAIL' if leaked else 'PASS'}] T-f8 generic 401")
+
+
 # ─── 3. report ────────────────────────────────────────────────────────────────
 def report():
     (OUT / "access-control-report.json").write_text(json.dumps(results, indent=2))
     fails = [r for r in results if r["verdict"] == "FAIL"]
     broken = [r for r in results if r["verdict"] == "CONTROL BROKEN"]
-    lines = ["## Policy 2.1 authenticated access-control tests (DAST)", "",
+    lines = ["## Policy 2.1 access-control and Policy 2.2 token tests (DAST)", "",
              f"Target: {BASE} (local CI environment, throwaway database, mock token issuer)", "",
              f"**{len(fails)} FAIL**, {sum(r['verdict'] == 'PASS' for r in results)} PASS, "
              f"{len(broken)} broken control(s)", "",
@@ -313,4 +356,5 @@ if __name__ == "__main__":
     (OUT / "attendee.token").write_text(data["attendee"].token)
     (OUT / "organizer-a.token").write_text(data["orgA"].token)
     run(data)
+    run_token_tests(data)
     sys.exit(report())

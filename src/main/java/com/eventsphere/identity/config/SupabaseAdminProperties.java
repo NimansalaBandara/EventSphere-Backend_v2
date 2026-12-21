@@ -1,19 +1,28 @@
 package com.eventsphere.identity.config;
 
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+/**
+ * Policy 2.2 statement 2 (fail fast): start-up stops if the Supabase URL or secret key
+ * is missing or blank, instead of running with a default.
+ */
+@Validated
 @ConfigurationProperties(prefix = "eventsphere.supabase")
 public class SupabaseAdminProperties {
 
     /**
      * Supabase project URL, e.g. {@code https://xyzcompany.supabase.co} (no trailing path).
      */
+    @NotBlank
     private String url = "";
 
     /**
      * Service role key (secret). Required for server-side Auth Admin endpoints such as invite-by-email.
      * Never expose this to browsers or mobile clients.
      */
+    @NotBlank
     private String serviceRoleKey = "";
 
     public String getUrl() {

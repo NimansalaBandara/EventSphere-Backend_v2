@@ -68,6 +68,29 @@ def mint(sub: str, email: str, ttl_seconds: int = 3600) -> str:
     return jwt.encode(claims, pem, algorithm="RS256", headers={"kid": KID})
 
 
+def mint_custom(sub: str, email: str, overrides: dict | None = None, remove: tuple = (),
+                algorithm: str = "RS256", key=None) -> str:
+    """Mint a deliberately invalid token for the Policy 2.2 token tests (group f).
+
+    overrides: claims to change (e.g. aud, iss, exp); remove: claims to drop.
+    algorithm/key: sign with another algorithm (e.g. HS256 with a guessed secret).
+    algorithm "none" builds an unsigned token by hand.
+    """
+    now = int(time.time())
+    claims = {"iss": ISSUER, "sub": sub, "aud": "authenticated", "role": "authenticated",
+              "email": email, "iat": now, "exp": now + 3600, "session_id": str(uuid.uuid4())}
+    claims.update(overrides or {})
+    for name in remove:
+        claims.pop(name, None)
+    if algorithm == "none":
+        enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()  # noqa: E731
+        return f"{enc({'alg': 'none', 'typ': 'JWT'})}.{enc(claims)}."
+    if key is None:
+        key = _load_or_create_key().private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    return jwt.encode(claims, key, algorithm=algorithm, headers={"kid": KID})
+
+
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if self.path.rstrip("/") == "/auth/v1/.well-known/jwks.json":

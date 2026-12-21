@@ -37,9 +37,8 @@ public class SupabaseJwtAuthConverter implements Converter<Jwt, AbstractAuthenti
     @Transactional(readOnly = true)
     public AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
         String principal = Objects.requireNonNullElse(jwt.getSubject(), "");
-        System.out.println(">>> JWT Subject: " + principal);
+        // Policy 2.2: tokens and user identifiers are never printed to standard output.
         Collection<GrantedAuthority> authorities = extractAuthorities(principal);
-        System.out.println(">>> Authorities: " + authorities);
         return new JwtAuthenticationToken(jwt, authorities, principal);
     }
 

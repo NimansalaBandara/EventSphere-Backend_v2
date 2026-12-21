@@ -70,6 +70,15 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: postgres
           SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:9999/auth/v1
           SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://localhost:9999/auth/v1/.well-known/jwks.json
+          # Policy 2.2: the app no longer has secret defaults and refuses to start without these.
+          # CI-only placeholders; no request is sent to Supabase, SMTP, Cloudinary or Stripe.
+          SUPABASE_SECRET_KEY: ci-placeholder-not-a-secret
+          MAIL_USERNAME: ci@example.invalid
+          MAIL_PASSWORD: ci-placeholder
+          CLOUDINARY_CLOUD_NAME: ci-placeholder
+          CLOUDINARY_API_KEY: ci-placeholder
+          CLOUDINARY_API_SECRET: ci-placeholder
+          STRIPE_SECRET_KEY: sk_test_ci_placeholder
         run: |
           nohup java -jar target/eventsphere-backend-0.0.1-SNAPSHOT.jar > "$OUT/backend.log" 2>&1 &
           for i in $(seq 1 90); do

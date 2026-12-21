@@ -40,7 +40,6 @@ public class SupabaseInviteClientImpl implements SupabaseInviteClient {
                     .uri(endpoint)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .header("apikey", key)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
                     .body(Map.of("type", "invite", "email", email))
                     .retrieve()
                     .body(String.class);
@@ -50,7 +49,7 @@ public class SupabaseInviteClientImpl implements SupabaseInviteClient {
                 idNode = root.path("user").path("id");
             }
             if (idNode.isNull() || idNode.asText().isBlank()) {
-                throw new IllegalStateException("Supabase invite response missing user id: " + raw);
+                throw new IllegalStateException("Supabase invite response missing user id");
             }
             
             JsonNode actionLinkNode = root.get("action_link");
@@ -58,7 +57,7 @@ public class SupabaseInviteClientImpl implements SupabaseInviteClient {
                 actionLinkNode = root.path("properties").path("action_link");
             }
             if (actionLinkNode == null || actionLinkNode.isNull() || actionLinkNode.asText().isBlank()) {
-                throw new IllegalStateException("Supabase invite response missing action_link: " + raw);
+                throw new IllegalStateException("Supabase invite response missing action_link");
             }
             
             return new SupabaseInviteResult(UUID.fromString(idNode.asText()), actionLinkNode.asText());

@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class StripeConfig {
 
-    @Value("${stripe.secret.key:sk_test_placeholder}")
+    @Value("${stripe.secret.key}")
     private String stripeSecretKey;
 
     @PostConstruct

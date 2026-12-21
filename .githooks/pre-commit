@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Policy 2.2 statement 8: block commits that contain secrets.
+# Enable once per clone:   git config core.hooksPath .githooks
+# Requires gitleaks 8.19+ on PATH: https://github.com/gitleaks/gitleaks#installing
+set -euo pipefail
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed; install it to enable secret scanning (Policy 2.2)." >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --config "$(git rev-parse --show-toplevel)/.gitleaks.toml" .

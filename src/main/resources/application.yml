@@ -8,9 +8,10 @@ spring:
       max-request-size: 10MB
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/eventsphere_db
-    username: postgres
-    password: Sajeewa@2001
+    # Policy 2.2 statements 1-2: credentials come only from the environment; no defaults (fail fast).
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 5
@@ -42,8 +43,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${MAIL_USERNAME:gmail@gmail.com}
-    password: ${MAIL_PASSWORD:app-password}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
     properties:
       mail:
         smtp:
@@ -67,16 +68,17 @@ eventsphere:
     email: ${ADMIN_EMAIL:admin@eventsphere.app}
   supabase:
     url: https://nkdnhgmvcgtawftyzqsb.supabase.co
-    service-role-key: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5rZG5oZ212Y2d0YXdmdHl6cXNiIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NTA1NDcyMiwiZXhwIjoyMDkwNjMwNzIyfQ.pvsgbT3B6aPu2ddWCDcADntaBcbkYqYRDQ2JbwLpRkk
+    # Supabase secret key (sb_secret_...). Replaces the leaked legacy service_role JWT (rotated).
+    service-role-key: ${SUPABASE_SECRET_KEY}
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
   mail:
-    from: ${MAIL_USERNAME:noreply@eventsphere.app}
+    from: ${MAIL_USERNAME}
 
 cloudinary:
-  cloud-name: ${CLOUDINARY_CLOUD_NAME:demo}
-  api-key: ${CLOUDINARY_API_KEY:demo}
-  api-secret: ${CLOUDINARY_API_SECRET:demo}
+  cloud-name: ${CLOUDINARY_CLOUD_NAME}
+  api-key: ${CLOUDINARY_API_KEY}
+  api-secret: ${CLOUDINARY_API_SECRET}
 
 stripe:
   secret:
-    key: ${STRIPE_SECRET_KEY:sk_test_placeholder}
+    key: ${STRIPE_SECRET_KEY}

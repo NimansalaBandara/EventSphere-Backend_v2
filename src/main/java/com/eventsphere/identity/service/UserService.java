@@ -30,6 +30,7 @@ import org.springframework.beans.factory.annotation.Value;
 public class UserService {
 
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final UserRepository userRepository;
     private final TenantRepository tenantRepository;
@@ -84,25 +85,25 @@ public class UserService {
         String url = supabaseUrl + "/auth/v1/admin/users/" + userId;
         try {
             java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
-            String jsonBody = "{\"password\":\"" + req.getPassword().replace("\"", "\\\"") + "\"}";
+            // Built with Jackson: the old string concatenation did not escape backslashes or control characters.
+            String jsonBody = JSON.writeValueAsString(java.util.Map.of("password", req.getPassword()));
             java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
                     .uri(java.net.URI.create(url))
                     .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + supabaseServiceKey)
                     .header("apikey", supabaseServiceKey)
                     .method("PUT", java.net.http.HttpRequest.BodyPublishers.ofString(jsonBody))
                     .build();
             java.net.http.HttpResponse<String> response = client.send(request,
                     java.net.http.HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                log.error("Supabase password update failed for user {}: {}", userId, response.body());
+                log.error("Supabase password update failed for user {} with HTTP {}", userId, response.statusCode());
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Failed to update password");
             }
             log.info("Password updated via Supabase Admin API for user {}", userId);
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Password update request failed: {}", e.getMessage());
+            log.error("Password update request failed for user {}", userId);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Password update failed");
         }
     }

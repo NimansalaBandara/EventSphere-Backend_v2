@@ -1,0 +1,22 @@
+# gitleaks configuration - IS4660 Group 13, Policy 2.2 statement 8 (secret scanning)
+# Owner: Member 2 - Geethanga S.P.J. (225124U)
+#
+# Extends the default gitleaks rules with one rule for literal credentials in Spring
+# configuration. The default rules did not detect the committed database password.
+
+title = "EventSphere backend gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "spring-config-literal-credential"
+description = "Literal credential in Spring configuration (anything that is not an ${ENV_VAR} placeholder)"
+path = '''(?i)application[^/]*\.(ya?ml|properties)$'''
+regex = '''(?i)(?:password|secret|service-role-key|api-key|secret-key)[ \t]*[:=][ \t]*['"]?([^\s'"$#{][^\s'"#]{3,})'''
+secretGroup = 1
+keywords = ["password", "secret", "service-role-key", "api-key", "secret-key"]
+
+# Old ${VAR:default} placeholder defaults are not credentials (false positives in history).
+[[rules.allowlists]]
+regexes = ['''^(demo|app-password|your-app-password)\}?$''']
