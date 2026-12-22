@@ -5,7 +5,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 20MB
 
   datasource:
     # Policy 2.2 statements 1-2: credentials come only from the environment; no defaults (fail fast).
@@ -15,7 +15,7 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 5
-      connection-timeout: 120000
+      connection-timeout: 5000
 
   jpa:
     hibernate:
@@ -26,6 +26,11 @@ spring:
       hibernate:
         format_sql: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  data:
+    web:
+      pageable:
+        max-page-size: 50
 
   security:
     oauth2:

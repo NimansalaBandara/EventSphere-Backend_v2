@@ -1,16 +1,12 @@
 package com.eventsphere.organizer.events.service;
 
-import com.eventsphere.identity.entity.Role;
 import com.eventsphere.identity.entity.User;
 import com.eventsphere.identity.repository.UserRepository;
 import com.eventsphere.integration.cloudinary.CloudinaryService;
 import com.eventsphere.notifications.event.AttendeeEmailEvent;
 import com.eventsphere.organizer.events.dto.EventResponse;
 import com.eventsphere.organizer.events.entity.Event;
-import com.eventsphere.organizer.events.entity.EventStatus;
 import com.eventsphere.organizer.events.repository.EventRepository;
-import com.eventsphere.organizer.team.entity.Organizer;
-import com.eventsphere.organizer.team.repository.OrganizerRepository;
 import com.eventsphere.organizer.ticketing.entity.Attendee;
 import com.eventsphere.organizer.ticketing.repository.AttendeeRepository;
 import jakarta.mail.MessagingException;
@@ -25,28 +21,27 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-@Transactional
 public class EventCommandService {
 
     private final EventRepository eventRepository;
-    private final OrganizerRepository organizerRepository;
     private final AttendeeRepository attendeeRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
     private final CloudinaryService cloudinaryService;
     private final UserRepository userRepository;
+    private final EventCommandPersistenceService persistenceService;
 
     public EventCommandService(EventRepository eventRepository,
-                               OrganizerRepository organizerRepository,
                                AttendeeRepository attendeeRepository,
                                org.springframework.context.ApplicationEventPublisher eventPublisher,
                                CloudinaryService cloudinaryService,
-                               UserRepository userRepository) {
+                               UserRepository userRepository,
+                               EventCommandPersistenceService persistenceService) {
         this.eventRepository = eventRepository;
-        this.organizerRepository = organizerRepository;
         this.attendeeRepository = attendeeRepository;
         this.eventPublisher = eventPublisher;
         this.cloudinaryService = cloudinaryService;
         this.userRepository = userRepository;
+        this.persistenceService = persistenceService;
     }
 
     // ─── Create ───────────────────────────────────────────────────────────────
@@ -65,24 +60,6 @@ public class EventCommandService {
                                      Integer totalCapacity,
                                      MultipartFile coverImage,
                                      MultipartFile approvalDocument) throws IOException {
-        Organizer organizer = organizerRepository.findByUserId(organizerId)
-                .orElseGet(() -> {
-                    User user = userRepository.findById(organizerId)
-                            .orElseThrow(() -> new IllegalArgumentException("User not found: " + organizerId));
-                    
-                    if (user.getRole() == Role.ORGANIZER || user.getRole() == Role.CO_ORGANIZER) {
-                        // Lazily creates an Organizer profile with matching ID if it doesn't exist
-                        Organizer newOrg = new Organizer();
-                        newOrg.setId(organizerId); // CRITICAL: The primary key must match the user ID
-                        newOrg.setUserId(organizerId);
-                        newOrg.setTenantId(user.getTenant().getId());
-                        newOrg.setOrganizationName(user.getFullName() + " Organization");
-                        newOrg.setContactEmail(user.getEmail());
-                        return organizerRepository.save(newOrg);
-                    }
-                    throw new IllegalArgumentException("Organizer not found for user: " + organizerId);
-                });
-
         String coverImageUrl = null;
         if (coverImage != null && !coverImage.isEmpty()) {
             coverImageUrl = cloudinaryService.uploadFile(coverImage);
@@ -90,24 +67,11 @@ public class EventCommandService {
 
         String approvalDocumentUrl = null;
         if (approvalDocument != null && !approvalDocument.isEmpty()) {
-            approvalDocumentUrl = cloudinaryService.uploadFile(approvalDocument);
+            approvalDocumentUrl = cloudinaryService.uploadDocument(approvalDocument);
         }
 
-        Event event = new Event();
-        event.setOrganizer(organizer);
-        
-        event.setTitle(title);
-        event.setDescription(description);
-        event.setCategory(category);
-        event.setEventDate(eventDate);
-        event.setLocation(location);
-        event.setTotalCapacity(totalCapacity);
-        event.setCoverImageUrl(coverImageUrl);
-        event.setApprovalDocumentUrl(approvalDocumentUrl);
-        event.setTenantId(organizer.getTenantId());
-        event.setStatus(EventStatus.PENDING_APPROVAL);
-
-        return EventResponse.from(eventRepository.save(event));
+        return persistenceService.createEvent(organizerId, title, description, category, eventDate,
+                location, totalCapacity, coverImageUrl, approvalDocumentUrl);
     }
 
     // ─── Update ───────────────────────────────────────────────────────────────
@@ -126,28 +90,22 @@ public class EventCommandService {
                                      Integer totalCapacity,
                                      MultipartFile coverImage,
                                      MultipartFile approvalDocument) throws IOException {
-        Event event = eventRepository.findByIdAndOrganizerUserId(eventId, organizerId)
+        eventRepository.findByIdAndOrganizerUserId(eventId, organizerId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Event not found or does not belong to this organizer: " + eventId));
 
-        if (title != null && !title.isBlank()) event.setTitle(title);
-        if (description != null) event.setDescription(description);
-        if (category != null) event.setCategory(category);
-        if (eventDate != null) event.setEventDate(eventDate);
-        if (location != null) event.setLocation(location);
-        if (totalCapacity != null) event.setTotalCapacity(totalCapacity);
-
+        String coverImageUrl = null;
         if (coverImage != null && !coverImage.isEmpty()) {
-            String newUrl = cloudinaryService.uploadFile(coverImage);
-            event.setCoverImageUrl(newUrl);
+            coverImageUrl = cloudinaryService.uploadFile(coverImage);
         }
 
+        String approvalDocumentUrl = null;
         if (approvalDocument != null && !approvalDocument.isEmpty()) {
-            String newUrl = cloudinaryService.uploadFile(approvalDocument);
-            event.setApprovalDocumentUrl(newUrl);
+            approvalDocumentUrl = cloudinaryService.uploadDocument(approvalDocument);
         }
 
-        return EventResponse.from(eventRepository.save(event));
+        return persistenceService.updateEvent(eventId, organizerId, title, description, category,
+                eventDate, location, totalCapacity, coverImageUrl, approvalDocumentUrl);
     }
 
     // ─── Soft Delete ──────────────────────────────────────────────────────────
@@ -156,6 +114,7 @@ public class EventCommandService {
      * Soft-deletes an event (sets deleted_at via @SQLDelete).
      * Ownership verified via organizerId.
      */
+    @Transactional
     public void deleteEvent(UUID eventId, UUID organizerId) {
         Event event = eventRepository.findByIdAndOrganizerUserId(eventId, organizerId)
                 .orElseThrow(() -> new IllegalArgumentException(
@@ -167,6 +126,7 @@ public class EventCommandService {
      * Soft-deletes an event globally.
      * Allowed for TENANT_ADMIN of the same tenant, or ORGANIZER/CO_ORGANIZER who owns the event.
      */
+    @Transactional
     public void deleteEventGlobal(UUID eventId, UUID userId, java.util.Collection<org.springframework.security.core.GrantedAuthority> authorities) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Event not found"));
@@ -199,6 +159,7 @@ public class EventCommandService {
      * Postpones the event to a new date and immediately dispatches
      * HTML notification emails to all registered attendees.
      */
+    @Transactional
     public EventResponse postponeEvent(UUID eventId, UUID organizerId, LocalDateTime newDate) {
         Event event = eventRepository.findByIdAndOrganizerUserId(eventId, organizerId)
                 .orElseThrow(() -> new IllegalArgumentException(
@@ -263,6 +224,7 @@ public class EventCommandService {
     /**
      * Sends an email to all registered attendees of an event.
      */
+    @Transactional
     public void emailAttendees(UUID eventId, UUID organizerId, String subject, String body) {
         Event event = eventRepository.findByIdAndOrganizerUserId(eventId, organizerId)
                 .orElseThrow(() -> new IllegalArgumentException(

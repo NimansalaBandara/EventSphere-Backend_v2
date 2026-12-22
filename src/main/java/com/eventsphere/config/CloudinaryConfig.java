@@ -22,10 +22,12 @@ public class CloudinaryConfig {
 
     @Bean
     public Cloudinary cloudinary() {
-        Map<String, String> config = new HashMap<>();
+        Map<String, Object> config = new HashMap<>();
         config.put("cloud_name", cloudName);
         config.put("api_key", apiKey);
         config.put("api_secret", apiSecret);
+        config.put("connect_timeout", 5000);
+        config.put("timeout", 30000);
         return new Cloudinary(config);
     }
 }

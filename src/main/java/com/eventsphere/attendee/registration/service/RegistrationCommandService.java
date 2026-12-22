@@ -11,7 +11,6 @@ import com.eventsphere.identity.repository.UserRepository;
 import com.eventsphere.integration.cloudinary.CloudinaryService;
 import com.eventsphere.identity.service.EmailDomainValidator;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -26,7 +25,6 @@ import java.util.UUID;
  * </ol>
  */
 @Service
-@Transactional
 public class RegistrationCommandService {
 
     private final UserRepository userRepository;
@@ -34,17 +32,20 @@ public class RegistrationCommandService {
     private final TenantRepository tenantRepository;
     private final CloudinaryService cloudinaryService;
     private final EmailDomainValidator emailDomainValidator;
+    private final RegistrationPersistenceService persistenceService;
 
     public RegistrationCommandService(UserRepository userRepository,
                                       AttendeeProfileRepository profileRepository,
                                       TenantRepository tenantRepository,
                                       CloudinaryService cloudinaryService,
-                                      EmailDomainValidator emailDomainValidator) {
+                                      EmailDomainValidator emailDomainValidator,
+                                      RegistrationPersistenceService persistenceService) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.tenantRepository = tenantRepository;
         this.cloudinaryService = cloudinaryService;
         this.emailDomainValidator = emailDomainValidator;
+        this.persistenceService = persistenceService;
     }
 
     /**
@@ -60,19 +61,11 @@ public class RegistrationCommandService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
 
-        AttendeeProfile profile = profileRepository.findByUserId(userId)
-                .orElseGet(() -> {
-                    AttendeeProfile p = new AttendeeProfile();
-                    p.setUser(user);
-                    return p;
-                });
-
-        profile.setAddress(request.address());
-        profile.setStudent(request.student());
+        AttendeeProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        String existingIdCardUrl = profile == null ? null : profile.getIdCardUrl();
+        String uploadedIdCardUrl = null;
 
         if (request.student()) {
-            // ── University Student Path ──────────────────────────────────────
-
             if (request.tenantId() == null) {
                 throw new IllegalArgumentException("tenantId is required for university students");
             }
@@ -90,47 +83,16 @@ public class RegistrationCommandService {
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Tenant (university) not found: " + request.tenantId()));
 
-            // Domain validation
             emailDomainValidator.validateEmailDomain(request.universityEmail(), tenant);
 
-            profile.setFaculty(request.faculty());
-            profile.setBatchYear(request.batchYear());
-            profile.setUniversityEmail(request.universityEmail());
-
-            // Upload ID card to Cloudinary
             if (idCard != null && !idCard.isEmpty()) {
-                String idCardUrl = cloudinaryService.uploadFile(idCard);
-                profile.setIdCardUrl(idCardUrl);
-            } else if (profile.getIdCardUrl() == null) {
-                // First registration and no ID card — required
+                uploadedIdCardUrl = cloudinaryService.uploadDocument(idCard);
+            } else if (existingIdCardUrl == null) {
                 throw new IllegalArgumentException(
                         "University ID card photo is required for student registration");
             }
-            // else: updating profile — existing ID card URL is kept
-
-        } else {
-            // ── Outside Attendee Path ────────────────────────────────────────
-            // Clear student-specific fields if switching from student to outsider
-            profile.setFaculty(null);
-            profile.setBatchYear(null);
-            profile.setUniversityEmail(null);
-            profile.setIdCardUrl(null);
         }
 
-        AttendeeProfile saved = profileRepository.save(profile);
-
-        return new RegistrationResponse(
-                saved.getId(),
-                userId,
-                saved.isStudent(),
-                saved.getAddress(),
-                saved.getFaculty(),
-                saved.getBatchYear(),
-                saved.getUniversityEmail(),
-                saved.getIdCardUrl(),
-                saved.isStudent()
-                        ? "Student profile completed successfully"
-                        : "Attendee profile completed successfully"
-        );
+        return persistenceService.saveProfile(userId, request, uploadedIdCardUrl, existingIdCardUrl);
     }
 }
