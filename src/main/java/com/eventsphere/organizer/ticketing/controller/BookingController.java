@@ -60,7 +60,7 @@ public class BookingController {
 
     @GetMapping("/bookings/{bookingId}/attendees")
     @PreAuthorize("@authz.ownsBooking(#bookingId)")
-    public ResponseEntity<List<AttendeeResponse>> getBookingAttendees(
+    public ResponseEntity<List<GuestEntryResponse>> getBookingAttendees(
             @PathVariable UUID bookingId,
             @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(queryService.getAttendeesForBooking(bookingId));
